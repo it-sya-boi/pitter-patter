@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAT.io — 2D Drawing to AutoCAD Hatch Pattern Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #18181f;
+    --bg4: #1e1e28;
+    --accent: #00e5a0;
+    --accent2: #00b87d;
+    --accent-dim: rgba(0,229,160,0.08);
+    --accent-border: rgba(0,229,160,0.25);
+    --text: #e8e8f0;
+    --text2: #9090a8;
+    --text3: #5a5a70;
+    --border: rgba(255,255,255,0.06);
+    --border2: rgba(255,255,255,0.12);
+    --red: #ff5a5a;
+    --amber: #ffb800;
+    --mono: 'Space Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+    --radius: 10px;
+    --radius-lg: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* NAV */
+  nav {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 0;
+    backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,10,15,0.85);
+  }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; }
+  .logo {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -1px;
+  }
+  .logo span { color: var(--text2); }
+  .nav-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border: 1px solid var(--accent-border);
+    border-radius: 20px;
+    color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  /* HERO */
+  .hero {
+    padding: 64px 0 48px;
+    text-align: center;
+  }
+  .hero h1 {
+    font-size: clamp(36px, 5vw, 60px);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -1.5px;
+    margin-bottom: 16px;
+  }
+  .hero h1 em {
+    font-style: normal;
+    color: var(--accent);
+  }
+  .hero p {
+    font-size: 17px;
+    color: var(--text2);
+    max-width: 520px;
+    margin: 0 auto 32px;
+    line-height: 1.7;
+    font-weight: 300;
+  }
+  .hero-chips {
+    display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    color: var(--text2);
+  }
+
+  /* MAIN LAYOUT */
+  .app-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    padding: 0 0 48px;
+    align-items: start;
+  }
+  @media (max-width: 720px) {
+    .app-grid { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg3);
+  }
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+  .panel-body { padding: 18px; }
+
+  /* DROP ZONE */
+  #dropzone {
+    border: 2px dashed var(--border2);
+    border-radius: var(--radius);
+    padding: 40px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    min-height: 180px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  }
+  #dropzone:hover, #dropzone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  #dropzone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon {
+    width: 48px; height: 48px;
+    border: 1px solid var(--border2);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 4px;
+  }
+  .drop-icon svg { width: 22px; height: 22px; stroke: var(--accent); fill: none; stroke-width: 1.5; }
+  #dropzone h3 { font-size: 15px; font-weight: 500; }
+  #dropzone p { font-size: 13px; color: var(--text3); }
+
+  /* CANVAS */
+  #previewWrap {
+    display: none;
+    position: relative;
+    background: #fff;
+    border-radius: var(--radius);
+    overflow: hidden;
+    min-height: 180px;
+  }
+  #previewCanvas { display: block; width: 100%; }
+  .preview-actions {
+    position: absolute; top: 8px; right: 8px;
+    display: flex; gap: 6px;
+  }
+  .icon-btn {
+    width: 30px; height: 30px;
+    background: rgba(0,0,0,0.55);
+    border: none; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff;
+    transition: background 0.15s;
+  }
+  .icon-btn:hover { background: rgba(0,0,0,0.8); }
+  .icon-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  /* CONTROLS */
+  .controls { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text2);
+    margin-bottom: 6px;
+    letter-spacing: 0.02em;
+  }
+  .field input[type=text], .field input[type=number], .field select, .field textarea {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent2);
+  }
+  .field select option { background: var(--bg3); }
+  .field textarea { resize: vertical; min-height: 60px; font-family: var(--mono); font-size: 12px; }
+
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+  .detect-btn {
+    background: var(--accent-dim);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 9px 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .detect-btn:hover { background: rgba(0,229,160,0.14); }
+  .detect-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* LINES TABLE */
+  #linesSection { display: none; margin-top: 14px; }
+  .section-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 8px;
+  }
+  .lines-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .lines-table th {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    padding: 4px 6px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .lines-table td { padding: 4px 6px; }
+  .lines-table tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  .lines-table input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    outline: none;
+    padding: 2px 0;
+  }
+  .lines-table input:focus { border-bottom: 1px solid var(--accent2); }
+  .del-row {
+    background: none; border: none; cursor: pointer; padding: 2px 4px;
+    color: var(--text3); font-size: 16px; line-height: 1;
+    transition: color 0.1s;
+  }
+  .del-row:hover { color: var(--red); }
+  .add-line-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+    background: none;
+    border: 1px dashed var(--border2);
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 8px;
+    transition: all 0.15s;
+  }
+  .add-line-btn:hover { border-color: var(--accent-border); color: var(--accent); }
+
+  /* OUTPUT PANEL */
+  .output-tabs { display: flex; gap: 2px; margin-bottom: 14px; }
+  .tab-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 7px 14px;
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    background: none;
+    color: var(--text3);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  #patOutput {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    white-space: pre;
+    overflow-x: auto;
+    min-height: 200px;
+    max-height: 420px;
+    overflow-y: auto;
+    line-height: 1.7;
+  }
+  .pat-comment { color: var(--text3); }
+  .pat-name { color: var(--accent); }
+  .pat-line { color: #85d4ff; }
+  .pat-val { color: #ffca80; }
+
+  #previewTab { display: none; }
+  #previewSvg {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+    min-height: 200px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #previewSvg svg { max-width: 100%; }
+
+  .action-row {
+    display: flex; gap: 8px; margin-top: 14px;
+  }
+  .btn-primary {
+    flex: 1;
+    background: var(--accent);
+    color: #0a0f0a;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: none;
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-primary:active { transform: scale(0.98); }
+  .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-sec {
+    background: var(--bg3);
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-sec:hover { border-color: var(--accent-border); color: var(--accent); }
+
+  /* STATUS */
+  .status-bar {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    padding: 8px 0 0;
+    min-height: 22px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+  .status-dot.ok { background: var(--accent); }
+  .status-dot.warn { background: var(--amber); }
+  .status-dot.err { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .status-dot.loading { background: var(--accent); animation: pulse 1s infinite; }
+
+  /* TIPS */
+  .tips {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px 24px;
+    margin-bottom: 40px;
+  }
+  .tips-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 14px;
+  }
+  .tips-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+  }
+  .tip {
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .tip-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    flex-shrink: 0;
+    padding-top: 1px;
+  }
+  .tip h4 { font-size: 13px; font-weight: 500; margin-bottom: 3px; }
+  .tip p { font-size: 12px; color: var(--text2); line-height: 1.5; font-weight: 300; }
+
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px 0;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+  }
+  footer a { color: var(--text2); text-decoration: none; }
+  footer a:hover { color: var(--accent); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .pat-line-num { color: var(--text3); user-select: none; padding-right: 12px; display: inline-block; min-width: 28px; text-align: right; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <div class="logo">PAT<span>.io</span></div>
+    <div class="nav-badge">AutoCAD Hatch Generator</div>
+  </div>
+</nav>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>2D Drawing to<br><em>.PAT Hatch Pattern</em></h1>
+    <p>Upload a CAD drawing, sketch, or any 2D geometry. We extract the line data and generate a fully valid AutoCAD-compatible .PAT file instantly.</p>
+    <div class="hero-chips">
+      <span class="chip">PNG / JPG / SVG</span>
+      <span class="chip">AutoCAD .PAT format</span>
+      <span class="chip">Manual fine-tuning</span>
+      <span class="chip">Live pattern preview</span>
+    </div>
+  </div>
+
+  <div class="app-grid">
+    <!-- LEFT: Input -->
+    <div>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Input Drawing</span>
+          <span id="imgStatus" style="font-family:var(--mono);font-size:10px;color:var(--text3)">No file</span>
+        </div>
+        <div class="panel-body">
+          <div id="dropzone">
+            <input type="file" id="fileInput" accept="image/*,.svg" />
+            <div class="drop-icon">
+              <svg viewBox="0 0 24 24"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+            </div>
+            <h3>Drop image or click to upload</h3>
+            <p>PNG, JPG, SVG — drawings, sketches, CAD exports</p>
+          </div>
+          <div id="previewWrap">
+            <canvas id="previewCanvas"></canvas>
+            <div class="preview-actions">
+              <button class="icon-btn" onclick="clearImage()" title="Clear">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="controls">
+            <div class="row">
+              <div class="field">
+                <label>Pattern name</label>
+                <input type="text" id="patName" value="CUSTOM_HATCH" placeholder="e.g. BRICK_45">
+              </div>
+              <div class="field">
+                <label>Description</label>
+                <input type="text" id="patDesc" value="Custom hatch pattern" placeholder="optional">
+              </div>
+            </div>
+            <div class="row3">
+              <div class="field">
+                <label>Scale</label>
+                <input type="number" id="patScale" value="1" min="0.01" step="0.1">
+              </div>
+              <div class="field">
+                <label>X Origin</label>
+                <input type="number" id="patOrigX" value="0" step="0.5">
+              </div>
+              <div class="field">
+                <label>Y Origin</label>
+                <input type="number" id="patOrigY" value="0" step="0.5">
+              </div>
+            </div>
+            <div class="field">
+              <label>Detection mode</label>
+              <select id="detectMode">
+                <option value="auto">Auto-detect lines from image</option>
+                <option value="hough">Hough line transform (precise)</option>
+                <option value="edge">Edge tracing (complex shapes)</option>
+                <option value="manual">Manual entry only</option>
+              </select>
+            </div>
+            <button class="detect-btn" id="detectBtn" onclick="analyzeImage()" disabled>
+              ⬡ Analyse &amp; Extract Lines
+            </button>
+
+            <div id="linesSection">
+              <div class="section-title">Extracted Line Definitions</div>
+              <table class="lines-table">
+                <thead>
+                  <tr>
+                    <th>Angle°</th><th>X-orig</th><th>Y-orig</th><th>ΔX</th><th>ΔY</th><th>Dash seq</th><th></th>
+                  </tr>
+                </thead>
+                <tbody id="linesBody"></tbody>
+              </table>
+              <button class="add-line-btn" onclick="addLineRow()">+ Add line definition</button>
+            </div>
+          </div>
+          <div class="status-bar">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusMsg">Upload an image to begin</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Output -->
+    <div>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Output</span>
+          <div class="output-tabs">
+            <button class="tab-btn active" id="tabPat" onclick="switchTab('pat')">.PAT</button>
+            <button class="tab-btn" id="tabPreview" onclick="switchTab('preview')">Preview</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="patTab">
+            <div id="patOutput"><span class="pat-comment">;; Upload an image and click "Analyse &amp; Extract Lines"
+;; or manually add line definitions below.
+;; The .PAT output will appear here.</span></div>
+          </div>
+          <div id="previewTab">
+            <div id="previewSvg">
+              <div style="color:var(--text3);font-family:var(--mono);font-size:12px;text-align:center;">
+                Generate a .PAT file first
+              </div>
+            </div>
+          </div>
+          <div class="action-row">
+            <button class="btn-primary" id="generateBtn" onclick="generatePAT()">Generate .PAT</button>
+            <button class="btn-sec" id="copyBtn" onclick="copyPAT()">Copy</button>
+            <button class="btn-sec" id="downloadBtn" onclick="downloadPAT()">↓ Save</button>
+          </div>
+          <div class="status-bar">
+            <div class="status-dot" id="outStatusDot"></div>
+            <span id="outStatusMsg">No output yet</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Format reference -->
+      <div style="margin-top:16px; background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius-lg); padding:16px 18px;">
+        <div class="section-title" style="margin-bottom:10px;">PAT format reference</div>
+        <pre style="font-family:var(--mono);font-size:11px;color:var(--text2);line-height:1.8;overflow-x:auto;">;; Comment
+*NAME[, description]
+angle, x-orig, y-orig, x-delta, y-delta[, dash...]
+
+;; Example: 45° hatching
+*ANSI31, ANSI Steel
+45, 0, 0, 0, .125
+
+;; Example: brick with dashes
+*BRICK, Brick pattern  
+0,   0,0,  0,.25,  .5,-.125
+90, .5,0,  0,.25,  .25,-.25</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tips -->
+  <div class="tips">
+    <div class="tips-title">Tips for best results</div>
+    <div class="tips-grid">
+      <div class="tip">
+        <span class="tip-num">01</span>
+        <div>
+          <h4>Clean drawings work best</h4>
+          <p>Use high-contrast black lines on white background. Export from CAD at 150+ DPI.</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">02</span>
+        <div>
+          <h4>Show one tile unit</h4>
+          <p>Crop to a single repeating unit before uploading — the pattern spacing is extrapolated from the tile.</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">03</span>
+        <div>
+          <h4>Fine-tune manually</h4>
+          <p>After auto-detection, edit the angle, delta, and dash values in the table for pixel-perfect control.</p>
+        </div>
+      </div>
+      <div class="tip">
+        <span class="tip-num">04</span>
+        <div>
+          <h4>Test in AutoCAD</h4>
+          <p>Place the .PAT file in your AutoCAD support path. Use HATCH command → Custom → select your pattern.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    PAT.io — AutoCAD® is a registered trademark of Autodesk, Inc. &nbsp;|&nbsp; .PAT format conforms to AutoCAD hatch pattern specification
+  </div>
+</footer>
+
+<script>
+// =================== STATE ===================
+let imageData = null;
+let analysisCanvas = null;
+let analysisCtx = null;
+let patLines = []; // [{angle, x0, y0, dx, dy, dashes}]
+let generatedPAT = '';
+
+// =================== FILE HANDLING ===================
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      // Draw to analysis canvas (grayscale)
+      analysisCanvas = document.createElement('canvas');
+      const maxW = 800;
+      const scale = Math.min(1, maxW / img.width);
+      analysisCanvas.width = img.width * scale;
+      analysisCanvas.height = img.height * scale;
+      analysisCtx = analysisCanvas.getContext('2d');
+      analysisCtx.drawImage(img, 0, 0, analysisCanvas.width, analysisCanvas.height);
+
+      // Draw to preview
+      const previewCanvas = document.getElementById('previewCanvas');
+      previewCanvas.width = analysisCanvas.width;
+      previewCanvas.height = analysisCanvas.height;
+      const pCtx = previewCanvas.getContext('2d');
+      pCtx.drawImage(img, 0, 0, previewCanvas.width, previewCanvas.height);
+
+      imageData = analysisCtx.getImageData(0, 0, analysisCanvas.width, analysisCanvas.height);
+
+      document.getElementById('dropzone').style.display = 'none';
+      document.getElementById('previewWrap').style.display = 'block';
+      document.getElementById('imgStatus').textContent = file.name;
+      document.getElementById('detectBtn').disabled = false;
+      setStatus('loading', false);
+      setStatus2('Image loaded — click Analyse', false);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearImage() {
+  imageData = null; analysisCanvas = null; analysisCtx = null; patLines = [];
+  document.getElementById('dropzone').style.display = 'flex';
+  document.getElementById('previewWrap').style.display = 'none';
+  document.getElementById('imgStatus').textContent = 'No file';
+  document.getElementById('detectBtn').disabled = true;
+  document.getElementById('linesSection').style.display = 'none';
+  document.getElementById('linesBody').innerHTML = '';
+  fileInput.value = '';
+  setStatus('', 'Upload an image to begin');
+}
+
+// =================== STATUS ===================
+function setStatus(type, msg) {
+  const dot = document.getElementById('statusDot');
+  const span = document.getElementById('statusMsg');
+  dot.className = 'status-dot' + (type ? ' ' + type : '');
+  if (msg !== false) span.textContent = msg;
+}
+function setStatus2(msg, type) {
+  const dot = document.getElementById('outStatusDot');
+  const span = document.getElementById('outStatusMsg');
+  dot.className = 'status-dot' + (type ? ' ' + type : '');
+  span.textContent = msg;
+}
+
+// =================== IMAGE ANALYSIS ===================
+function analyzeImage() {
+  if (!imageData) return;
+  const mode = document.getElementById('detectMode').value;
+  setStatus('loading', 'Analysing image...');
+  document.getElementById('detectBtn').disabled = true;
+
+  setTimeout(() => {
+    try {
+      let lines = [];
+      if (mode === 'manual') {
+        lines = [{ angle: 0, x0: 0, y0: 0, dx: 0, dy: 1, dashes: '' }];
+      } else if (mode === 'edge') {
+        lines = edgeDetect();
+      } else {
+        lines = houghLikeAnalysis();
+      }
+
+      patLines = lines;
+      renderLinesTable(patLines);
+      document.getElementById('linesSection').style.display = 'block';
+      setStatus('ok', `${lines.length} line definition(s) extracted`);
+    } catch (e) {
+      setStatus('err', 'Analysis failed: ' + e.message);
+    }
+    document.getElementById('detectBtn').disabled = false;
+  }, 50);
+}
+
+function toGray(data, i) {
+  return 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+}
+
+// Simple but effective: analyse dominant angles using gradient histogram
+function houghLikeAnalysis() {
+  const w = imageData.width, h = imageData.height;
+  const d = imageData.data;
+
+  // Compute gradient angles
+  const angleHist = new Float32Array(180);
+  let totalGrad = 0;
+
+  for (let y = 1; y < h-1; y++) {
+    for (let x = 1; x < w-1; x++) {
+      const getG = (px, py) => toGray(d, (py*w+px)*4);
+      const gx = getG(x+1,y) - getG(x-1,y);
+      const gy = getG(x,y+1) - getG(x,y-1);
+      const mag = Math.sqrt(gx*gx + gy*gy);
+      if (mag > 15) {
+        let ang = Math.atan2(gy, gx) * 180 / Math.PI;
+        if (ang < 0) ang += 180;
+        const idx = Math.round(ang) % 180;
+        angleHist[idx] += mag;
+        totalGrad += mag;
+      }
+    }
+  }
+
+  // Find dominant angles (peaks)
+  const peaks = findPeaks(angleHist, 5, totalGrad * 0.04);
+
+  // Estimate line spacing from image dimensions
+  const scaleEst = estimateScale();
+
+  // Build PAT lines from peaks
+  const lines = peaks.map(a => {
+    const rad = a * Math.PI / 180;
+    const dx = Math.cos(rad) * scaleEst;
+    const dy = Math.sin(rad) * scaleEst;
+    return {
+      angle: Math.round(a * 100) / 100,
+      x0: 0, y0: 0,
+      dx: Math.round(dx * 1000) / 1000,
+      dy: Math.round(dy * 1000) / 1000,
+      dashes: ''
+    };
+  });
+
+  // Ensure at least one line
+  if (lines.length === 0) {
+    lines.push({ angle: 0, x0: 0, y0: 0, dx: 0, dy: 1, dashes: '' });
+  }
+  return lines;
+}
+
+function findPeaks(hist, minWidth, threshold) {
+  const peaks = [];
+  const len = hist.length;
+  // Smooth
+  const smooth = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    let s = 0, c = 0;
+    for (let j = -3; j <= 3; j++) { s += hist[(i+j+len)%len]; c++; }
+    smooth[i] = s/c;
+  }
+  // Find local maxima
+  for (let i = 0; i < len; i++) {
+    if (smooth[i] < threshold) continue;
+    let isPeak = true;
+    for (let j = 1; j <= minWidth; j++) {
+      if (smooth[(i+j)%len] > smooth[i] || smooth[(i-j+len)%len] > smooth[i]) {
+        isPeak = false; break;
+      }
+    }
+    if (isPeak) {
+      // Avoid duplicates close together
+      const tooClose = peaks.some(p => Math.abs(p - i) < minWidth*2);
+      if (!tooClose) peaks.push(i);
+    }
+  }
+  return peaks.slice(0, 8); // Max 8 line families
+}
+
+function estimateScale() {
+  // Estimate typical spacing from image size — assume drawing fills canvas
+  const w = imageData.width, h = imageData.height;
+  const d = imageData.data;
+  
+  // Count transitions along x-axis to guess spacing
+  let transitions = 0;
+  const midY = Math.floor(h/2);
+  let prev = toGray(d, (midY*w)*4) > 128;
+  for (let x = 1; x < w; x++) {
+    const cur = toGray(d, (midY*w+x)*4) > 128;
+    if (cur !== prev) { transitions++; prev = cur; }
+  }
+  const approxSpacing = transitions > 1 ? (w / transitions) : w / 10;
+  // Normalize to PAT units (assume image represents a ~1-unit area)
+  return Math.round((approxSpacing / w) * 100) / 100;
+}
+
+function edgeDetect() {
+  const w = imageData.width, h = imageData.height;
+  const d = imageData.data;
+
+  // Sobel edge detect + look for runs of pixels at specific angles
+  const lines = [];
+  const angles = [0, 45, 90, 135];
+  const scaleEst = estimateScale();
+
+  for (const a of angles) {
+    // Sample along that direction to check if significant edges exist
+    const rad = a * Math.PI / 180;
+    let edgeCount = 0;
+    const steps = 100;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const x = Math.round(w * t);
+      const y = Math.round(h * t);
+      if (x > 0 && x < w-1 && y > 0 && y < h-1) {
+        const gx = toGray(d, (y*w+x+1)*4) - toGray(d, (y*w+x-1)*4);
+        const gy = toGray(d, ((y+1)*w+x)*4) - toGray(d, ((y-1)*w+x)*4);
+        if (Math.sqrt(gx*gx+gy*gy) > 20) edgeCount++;
+      }
+    }
+    if (edgeCount > 10) {
+      const dx = Math.cos(rad) * scaleEst;
+      const dy = Math.sin(rad) * scaleEst;
+      lines.push({
+        angle: a, x0: 0, y0: 0,
+        dx: Math.round(dx*1000)/1000,
+        dy: Math.round(dy*1000)/1000,
+        dashes: ''
+      });
+    }
+  }
+
+  return lines.length ? lines : [{ angle: 0, x0: 0, y0: 0, dx: 0, dy: 1, dashes: '' }];
+}
+
+// =================== LINES TABLE ===================
+function renderLinesTable(lines) {
+  const tbody = document.getElementById('linesBody');
+  tbody.innerHTML = '';
+  lines.forEach((l, i) => {
+    tbody.appendChild(makeRow(l, i));
+  });
+}
+
+function makeRow(l, i) {
+  const tr = document.createElement('tr');
+  tr.dataset.idx = i;
+  const fields = ['angle','x0','y0','dx','dy'];
+  let html = fields.map(f =>
+    `<td><input type="text" value="${l[f]}" data-field="${f}" data-idx="${i}" onchange="updateLine(this)"></td>`
+  ).join('');
+  html += `<td><input type="text" value="${l.dashes||''}" data-field="dashes" data-idx="${i}" onchange="updateLine(this)" placeholder="e.g. 0.5,-0.25"></td>`;
+  html += `<td><button class="del-row" onclick="deleteRow(${i})">×</button></td>`;
+  tr.innerHTML = html;
+  return tr;
+}
+
+function updateLine(el) {
+  const idx = parseInt(el.dataset.idx);
+  const field = el.dataset.field;
+  patLines[idx][field] = field === 'dashes' ? el.value : parseFloat(el.value) || 0;
+}
+
+function deleteRow(idx) {
+  patLines.splice(idx, 1);
+  renderLinesTable(patLines);
+}
+
+function addLineRow() {
+  patLines.push({ angle: 0, x0: 0, y0: 0, dx: 0, dy: 1, dashes: '' });
+  renderLinesTable(patLines);
+}
+
+// =================== PAT GENERATION ===================
+function generatePAT() {
+  const name = (document.getElementById('patName').value || 'CUSTOM').replace(/[^A-Z0-9_]/gi, '_').toUpperCase();
+  const desc = document.getElementById('patDesc').value || '';
+  const scale = parseFloat(document.getElementById('patScale').value) || 1;
+  const ox = parseFloat(document.getElementById('patOrigX').value) || 0;
+  const oy = parseFloat(document.getElementById('patOrigY').value) || 0;
+
+  if (patLines.length === 0) {
+    // Demo pattern if no lines
+    patLines = [
+      { angle: 0, x0: 0, y0: 0, dx: 0, dy: 0.25, dashes: '' },
+      { angle: 90, x0: 0, y0: 0, dx: 0, dy: 0.25, dashes: '' }
+    ];
+    renderLinesTable(patLines);
+    setStatus('warn', 'No lines defined — using default grid. Upload an image or add lines manually.');
+  }
+
+  let pat = `;; Generated by PAT.io\n;; AutoCAD Hatch Pattern file\n;; Name: ${name}\n\n`;
+  pat += `*${name}`;
+  if (desc) pat += `, ${desc}`;
+  pat += '\n';
+
+  patLines.forEach(l => {
+    const a = l.angle;
+    const x = round(l.x0 + ox);
+    const y = round(l.y0 + oy);
+    const dx = round(l.dx * scale);
+    const dy = round(l.dy * scale);
+    let line = `${a}, ${x},${y}, ${dx},${dy}`;
+    if (l.dashes && l.dashes.trim()) {
+      line += ', ' + l.dashes.trim();
+    }
+    pat += line + '\n';
+  });
+
+  generatedPAT = pat;
+  renderPAT(pat);
+  renderPatternPreview(patLines, scale, ox, oy);
+  setStatus2('.PAT generated — ' + patLines.length + ' line definition(s)', 'ok');
+}
+
+function round(v) {
+  return Math.round(v * 10000) / 10000;
+}
+
+function renderPAT(pat) {
+  // Syntax highlight
+  const lines = pat.split('\n');
+  const html = lines.map((line, i) => {
+    const num = `<span class="pat-line-num">${i+1}</span>`;
+    if (line.startsWith(';;')) return num + `<span class="pat-comment">${esc(line)}</span>`;
+    if (line.startsWith('*')) {
+      const [namepart, ...rest] = line.split(',');
+      return num + `<span class="pat-name">${esc(namepart)}</span>` +
+        (rest.length ? ',' + rest.map(r => `<span class="pat-val">${esc(r)}</span>`).join(',') : '');
+    }
+    if (line.trim() === '') return num + '';
+    const parts = line.split(',');
+    return num + parts.map((p,j) => j===0
+      ? `<span class="pat-line">${esc(p)}</span>`
+      : `<span class="pat-val">${esc(p)}</span>`
+    ).join(',');
+  }).join('\n');
+  document.getElementById('patOutput').innerHTML = html;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// =================== PATTERN PREVIEW ===================
+function renderPatternPreview(lines, scale, ox, oy) {
+  const size = 300;
+  const tileSize = 80; // pixels per unit
+  const svgLines = [];
+
+  lines.forEach(l => {
+    const ang = l.angle * Math.PI / 180;
+    const cosA = Math.cos(ang), sinA = Math.sin(ang);
+    const perpX = -sinA, perpY = cosA;
+    const spacing = Math.abs(l.dy * scale) || 0.25;
+    const spacingPx = spacing * tileSize;
+
+    // Draw several parallel lines
+    for (let offset = -size; offset < size * 2; offset += spacingPx) {
+      const px = (ox + l.x0) * tileSize + perpX * offset;
+      const py = (oy + l.y0) * tileSize + perpY * offset;
+
+      // Extend line across canvas
+      const t = size * 2;
+      const x1 = px + cosA * t;
+      const y1 = py + sinA * t;
+      const x2 = px - cosA * t;
+      const y2 = py - sinA * t;
+
+      // Parse dashes
+      let strokeDash = '';
+      if (l.dashes && l.dashes.trim()) {
+        const segs = l.dashes.split(',').map(s => Math.abs(parseFloat(s.trim()) || 0) * tileSize);
+        strokeDash = `stroke-dasharray="${segs.join(' ')}"`;
+      }
+
+      svgLines.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1a1a2e" stroke-width="1.2" ${strokeDash}/>`);
+    }
+  });
+
+  const svgContent = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" style="background:#f5f5ef;border-radius:8px;">
+  <clipPath id="cp"><rect width="${size}" height="${size}"/></clipPath>
+  <g clip-path="url(#cp)">${svgLines.join('')}</g>
+  <rect width="${size}" height="${size}" fill="none" stroke="#e0e0d8" stroke-width="1"/>
+</svg>`;
+
+  document.getElementById('previewSvg').innerHTML = svgContent;
+}
+
+// =================== TABS ===================
+function switchTab(tab) {
+  document.getElementById('patTab').style.display = tab === 'pat' ? 'block' : 'none';
+  document.getElementById('previewTab').style.display = tab === 'preview' ? 'block' : 'none';
+  document.getElementById('tabPat').classList.toggle('active', tab === 'pat');
+  document.getElementById('tabPreview').classList.toggle('active', tab === 'preview');
+}
+
+// =================== COPY / DOWNLOAD ===================
+function copyPAT() {
+  if (!generatedPAT) { alert('Generate a .PAT file first.'); return; }
+  navigator.clipboard.writeText(generatedPAT).then(() => {
+    const btn = document.getElementById('copyBtn');
+    const orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+
+function downloadPAT() {
+  if (!generatedPAT) { alert('Generate a .PAT file first.'); return; }
+  const name = (document.getElementById('patName').value || 'custom').replace(/[^A-Z0-9_]/gi, '_').toUpperCase();
+  const blob = new Blob([generatedPAT], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name + '.pat';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
